@@ -1,6 +1,6 @@
 {
   "name": "@dudong2/pi-memory",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/dudong2/pi-extensions.git",
@@ -10,6 +10,7 @@
     "access": "public"
   },
   "files": [
+    "index.ts",
     "src",
     "THIRD_PARTY_NOTICES"
   ],
@@ -20,7 +21,7 @@
   },
   "pi": {
     "extensions": [
-      "./src/pi-memory.ts"
+      "./index.ts"
     ]
   },
   "scripts": {

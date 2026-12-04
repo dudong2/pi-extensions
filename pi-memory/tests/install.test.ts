@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { loadExtensions } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js";
@@ -10,8 +10,8 @@ import { config, fakeServer } from "./helpers.ts";
 test("installed entry gates memory tools but offers consent-based onboarding outside a Scope", async (t) => {
   const manifest = JSON.parse(await readFile(resolve("package.json"), "utf8"));
   const entry = resolve(manifest.pi.extensions[0]);
-  // Pi's compact startup list uses the basename for local extension entries.
-  assert.equal(basename(entry), "pi-memory.ts");
+  // A package-root index has no path suffix in Pi's startup list.
+  assert.equal(entry, resolve("index.ts"));
   const original = process.cwd(),
     prior = process.env.PI_MEMORY_CONFIG;
   const root = await mkdtemp(join(tmpdir(), "pi-memory-install-"));

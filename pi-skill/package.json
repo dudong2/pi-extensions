@@ -1,6 +1,6 @@
 {
   "name": "@dudong2/pi-skill",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/dudong2/pi-extensions.git",
@@ -15,12 +15,13 @@
     "node": ">=22.19"
   },
   "files": [
+    "index.ts",
     "src",
     "THIRD_PARTY_NOTICES"
   ],
   "pi": {
     "extensions": [
-      "./src/index.ts"
+      "./index.ts"
     ]
   },
   "scripts": {
