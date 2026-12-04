@@ -1,12 +1,17 @@
 {
   "name": "@dudong2/pi-context",
-  "version": "0.3.2-rc0",
+  "version": "0.3.2-rev.1",
   "description": "Searchable SQLite sidecar based on upstream pi-context 0.3.2",
   "keywords": ["pi", "pi-package", "context", "sqlite"],
-  "homepage": "https://github.com/dudong2/pi-context#readme",
+  "homepage": "https://github.com/dudong2/pi-extensions/tree/main/pi-context#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dudong2/pi-context.git"
+    "url": "git+https://github.com/dudong2/pi-extensions.git",
+    "directory": "pi-context"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
   },
   "license": "MIT",
   "type": "module",

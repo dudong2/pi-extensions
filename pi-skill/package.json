@@ -1,7 +1,14 @@
 {
-  "name": "pi-skill",
+  "name": "@dudong2/pi-skill",
   "version": "0.1.0",
-  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dudong2/pi-extensions.git",
+    "directory": "pi-skill"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "description": "Evidence-based procedural skill lifecycle for Pi",
   "engines": {
