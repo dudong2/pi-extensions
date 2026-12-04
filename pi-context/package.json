@@ -1,0 +1,61 @@
+{
+  "name": "@dudong2/pi-context",
+  "version": "0.3.2-rc0",
+  "description": "Searchable SQLite sidecar based on upstream pi-context 0.3.2",
+  "keywords": ["pi", "pi-package", "context", "sqlite"],
+  "homepage": "https://github.com/dudong2/pi-context#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dudong2/pi-context.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./store": {
+      "types": "./dist/store.d.ts",
+      "import": "./dist/store.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=24.15.0" },
+  "pi": { "extensions": ["./dist/index.js"] },
+  "scripts": {
+    "build": "node scripts/clean-dist.mjs && tsc -p tsconfig.build.json && cp src/schema.sql dist/schema.sql",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && vitest run",
+    "test:unit": "vitest run",
+    "test:coverage": "npm run build && vitest run --coverage",
+    "bench:redaction": "npm run build && node scripts/benchmark-redaction.mjs",
+    "lint": "eslint src test",
+    "check": "npm run test && npm run typecheck && npm run lint"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "dependencies": {
+    "@spences10/pi-redact": "0.1.0",
+    "@spences10/pi-settings": "0.1.1",
+    "@spences10/pi-sqlite-core": "0.0.3",
+    "@spences10/pi-tui-modal": "0.0.25",
+    "valibot": "^1.5.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.5.2",
+    "@earendil-works/pi-coding-agent": "1.5.2",
+    "@earendil-works/pi-tui": "1.5.2",
+    "@types/node": "^25.0.0",
+    "@vitest/coverage-v8": "4.1.11",
+    "eslint": "^9.0.0",
+    "typescript": "^6.0.0",
+    "typescript-eslint": "^8.0.0",
+    "typebox": "^1.1.5",
+    "vitest": "4.1.11"
+  }
+}
