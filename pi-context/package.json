@@ -1,6 +1,6 @@
 {
   "name": "@dudong2/pi-context",
-  "version": "0.3.2-rev.1",
+  "version": "0.3.2-rev.2",
   "description": "Searchable SQLite sidecar based on upstream pi-context 0.3.2",
   "keywords": ["pi", "pi-package", "context", "sqlite"],
   "homepage": "https://github.com/dudong2/pi-extensions/tree/main/pi-context#readme",
