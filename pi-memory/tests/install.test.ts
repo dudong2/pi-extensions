@@ -88,6 +88,7 @@ test("installed entry gates memory tools but offers consent-based onboarding out
   assert.ok(startup);
   const context = {
     cwd: outside,
+    mode: "print",
     hasUI: false,
     signal: new AbortController().signal,
     sessionManager: { getSessionId: () => "new-session", getBranch: () => [] },
@@ -96,6 +97,7 @@ test("installed entry gates memory tools but offers consent-based onboarding out
   await startup({ type: "session_start" }, context as never);
   assert.equal(extension.tools.size, 0);
   context.hasUI = true;
+  context.mode = "tui";
   await startup({ type: "session_start" }, context as never);
   assert.equal(extension.tools.size, 0);
   await assert.rejects(readFile(join(outside, ".pi-memory-scope.json")));
@@ -120,6 +122,14 @@ test("installed entry gates memory tools but offers consent-based onboarding out
       notify: () => {},
     },
   };
+  await startup({ type: "session_start" }, {
+    ...approved,
+    mode: "rpc",
+  } as never);
+  assert.deepEqual(onboardingPrompts, []);
+  assert.equal(extension.tools.size, 0);
+  await assert.rejects(readFile(join(outside, ".pi-memory-scope.json")));
+  assert.equal(server.requests.length, 0);
   await startup({ type: "session_start" }, approved as never);
   assert.deepEqual(onboardingPrompts, ["outside Scope를 등록할 Project"]);
   const registered = JSON.parse(await readFile(catalogPath, "utf8"));

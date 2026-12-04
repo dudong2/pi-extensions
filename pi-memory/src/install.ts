@@ -52,6 +52,8 @@ export default async function installMemory(pi: ExtensionAPI): Promise<void> {
   // An unregistered location gets only management/onboarding hooks. It cannot
   // contact Hindsight or expose memory tools before interactive consent.
   pi.on("session_start", async (_event, ctx) => {
+    // RPC clients can expose dialogs without an attending user.
+    if (ctx.mode !== "tui") return;
     try {
       if (!(await ensureScopeRegistration(config, ctx))) return;
       if (!active) await activate(true);
