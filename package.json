@@ -2,13 +2,12 @@
   "name": "pi-extensions",
   "private": true,
   "scripts": {
-    "setup": "npm --prefix pi-skill ci && npm --prefix pi-memory ci && npm --prefix pi-context ci",
-    "test": "npm --prefix pi-skill test && npm --prefix pi-memory test && npm --prefix pi-context test",
-    "typecheck": "npm --prefix pi-skill run typecheck && npm --prefix pi-memory run typecheck && npm --prefix pi-context run typecheck"
+    "setup": "npm --prefix pi-skill ci && npm --prefix pi-context ci",
+    "test": "npm --prefix pi-skill test && npm --prefix pi-context test",
+    "typecheck": "npm --prefix pi-skill run typecheck && npm --prefix pi-context run typecheck"
   },
   "importSources": {
     "pi-skill": "https://github.com/dudong2/pi-skills/tree/238e51d6a58d03c0cbf9babae8dba137f0dbbc44",
-    "pi-memory": "https://github.com/dudong2/pi-memory/tree/59d93bcce539f228ee5219f14aa6b327798033af",
     "pi-context": "https://github.com/dudong2/pi-context/tree/0f116027bcf5a7485b58583fbc0ee590313aa56d"
   }
 }
