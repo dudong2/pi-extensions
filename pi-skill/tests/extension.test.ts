@@ -307,7 +307,7 @@ test("manual promotion rejects a changed revision or an unowned conflicting file
   assert.equal(await fs.readFile(file, "utf8"), "External manual skill.");
 });
 
-test("candidate search and bounded automatic recall work without exposing candidates as active skills", async (t) => {
+test("candidate search is opt-in and does not expose drafts as active skills", async (t) => {
   const f = await fixture(t);
   const id = await f.draft();
   const response = await f.call({
@@ -318,10 +318,7 @@ test("candidate search and bounded automatic recall work without exposing candid
     response.content.some((c) => c.type === "text" && c.text.includes(id)),
   );
   assert.deepEqual(await f.refresh([], "vendor native crash"), []);
-  assert.equal(f.recalls.length, 1);
-  assert.equal(f.recalls[0].message?.display, false);
-  assert.ok(JSON.stringify(f.recalls[0].message).includes(id));
-  assert.ok(JSON.stringify(f.recalls[0].message).includes("reference data"));
+  assert.deepEqual(f.recalls, []);
 });
 test("normal tool access automatically expires unused candidates without confirmation", async (t) => {
   const f = await fixture(t);
@@ -485,11 +482,13 @@ test("retention removes dormant and deleted managed skills from stale prompt sna
   assert.deepEqual(await f.refresh(snapshot), []);
 });
 
-test("guidelines require broad capture, actual reuse, and 90-day expiry without manual approval", () => {
+test("guidelines restrict capture to reusable procedures and keep existing safeguards", () => {
   const text = GUIDELINES.join("\n");
   assert.match(text, /do not ask for skill-save/i);
   assert.match(text, /does not authorize risky underlying actions/);
-  assert.match(text, /original pi-hermes-memory capture cues/);
+  assert.match(text, /easily missed step and a check/);
+  assert.match(text, /Multiple tool calls alone do not justify capture/);
+  assert.doesNotMatch(text, /Before starting a task/);
   assert.match(text, /90 unused calendar days/);
   assert.doesNotMatch(text, /ask the user|user-reviewed|\/skills activate/);
 });
