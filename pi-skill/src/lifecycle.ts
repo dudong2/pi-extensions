@@ -353,9 +353,24 @@ export function publishedContent(skill: Skill): string | null {
   return renderSkill(skill, skill.revisions[skill.activeRevision - 1]);
 }
 
-export function renderSkill(skill: Skill, revision: Revision): string {
-  const doc = revision.document;
+function renderProcedure(
+  name: string,
+  doc: SkillDocument,
+  metadata: string,
+): string {
   const list = (items: string[]) =>
     items.map((item, i) => `${i + 1}. ${item}`).join("\n");
-  return `---\nname: ${JSON.stringify(skill.candidate.name)}\ndescription: ${JSON.stringify(doc.description)}\nmetadata:\n  pi-skills-generated: ${JSON.stringify(skill.generation)}\n  pi-skills-revision: ${JSON.stringify(String(revision.number))}\n---\n\n# ${skill.candidate.name}\n\n## When to use\n\n${doc.whenToUse}\n\n## Prerequisites\n\n${list(doc.prerequisites)}\n\n## Procedure\n\n${list(doc.steps)}\n\n## Pitfalls\n\n${list(doc.pitfalls)}\n\n## Verification\n\n${list(doc.verification)}\n\n## Approval boundaries\n\n${doc.approvalBoundaries}\n`;
+  return `---\nname: ${JSON.stringify(name)}\ndescription: ${JSON.stringify(doc.description)}\nmetadata:\n${metadata}\n---\n\n# ${name}\n\n## When to use\n\n${doc.whenToUse}\n\n## Prerequisites\n\n${list(doc.prerequisites)}\n\n## Procedure\n\n${list(doc.steps)}\n\n## Pitfalls\n\n${list(doc.pitfalls)}\n\n## Verification\n\n${list(doc.verification)}\n\n## Approval boundaries\n\n${doc.approvalBoundaries}\n`;
+}
+
+export function renderSkill(skill: Skill, revision: Revision): string {
+  return renderProcedure(
+    skill.candidate.name,
+    revision.document,
+    `  pi-skills-generated: ${JSON.stringify(skill.generation)}\n  pi-skills-revision: ${JSON.stringify(String(revision.number))}`,
+  );
+}
+
+export function renderDirectSkill(name: string, doc: SkillDocument): string {
+  return renderProcedure(name, doc, '  pi-skills-direct: "1"');
 }

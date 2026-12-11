@@ -17,6 +17,7 @@ import {
   Name,
   publishedContent,
   renderAdopted,
+  renderDirectSkill,
   renderSkill,
   retire,
   skillId,
@@ -344,6 +345,7 @@ export class SkillStore {
     project: string,
     operation: (scopes: ScopeCatalog[]) => Promise<T>,
     afterCommit?: (result: T) => Promise<void>,
+    writeScope?: ScopeCatalog["scope"] | null,
   ): Promise<T> {
     const previous = queues.get(this.root) ?? Promise.resolve();
     const task = previous
@@ -381,6 +383,11 @@ export class SkillStore {
           const written: number[] = [];
           try {
             for (const [i, entry] of scopes.entries()) {
+              if (
+                writeScope === null ||
+                (writeScope && entry.scope !== writeScope)
+              )
+                continue;
               const contents = JSON.stringify(entry.catalog);
               if (contents === before[i] && !entry.needsUpgrade) continue;
               if (Buffer.byteLength(contents) > 5_000_000)
@@ -792,6 +799,85 @@ export class SkillStore {
     return this.repairNativeReferences(moved.skill.id, project);
   }
 
+  async saveDirect(
+    project: string,
+    name: string,
+    scope: ScopeCatalog["scope"],
+    document: SkillDocument,
+    existingNames: readonly string[],
+  ): Promise<string> {
+    if (
+      !Value.Check(Name, name) ||
+      !Value.Check(DocumentSchema, document) ||
+      Object.values(document).some((item) =>
+        (Array.isArray(item) ? item : [item]).some((text) => !text.trim()),
+      )
+    )
+      throw new Error(
+        "Direct skill requires a valid name and a complete procedure.",
+      );
+    if (scope !== "global" && scope !== "project")
+      throw new Error("Invalid skill scope.");
+    assertSafe(document);
+    const contents = renderDirectSkill(name, document);
+    // The Pi native loader's routing description is at most 1024 characters.
+    if (Buffer.byteLength(contents) > 128_000)
+      throw new Error("Direct skill exceeds 128 KB.");
+    return this.mutate(
+      project,
+      async (scopes) => {
+        if (
+          existingNames.includes(name) ||
+          scopes.some((entry) =>
+            entry.catalog.skills.some((skill) => skill.candidate.name === name),
+          )
+        )
+          throw new Error(`Skill name is already in use: ${name}`);
+        for (const entry of scopes) {
+          for (const existing of [
+            path.join(entry.root, name),
+            path.join(entry.root, `${name}.md`),
+          ]) {
+            try {
+              await fs.lstat(existing);
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+              throw error;
+            }
+            throw new Error(
+              `Existing skill path cannot be overwritten: ${existing}`,
+            );
+          }
+        }
+        const folder = path.join(this.scopeRoot(project, scope), name);
+        const file = path.join(folder, "SKILL.md");
+        const temporary = path.join(folder, `.skill-${randomUUID()}.tmp`);
+        await fs.mkdir(folder, { mode: 0o700 });
+        let published = false;
+        try {
+          await fs.writeFile(temporary, contents, { mode: 0o600, flag: "wx" });
+          // A link publishes a complete file atomically but cannot replace an existing file.
+          await fs.link(temporary, file);
+          published = true;
+          return file;
+        } finally {
+          await fs.rm(temporary, { force: true });
+          if (!published)
+            await fs.rmdir(folder).catch((error) => {
+              if (
+                !["ENOENT", "ENOTEMPTY", "EEXIST"].includes(
+                  (error as NodeJS.ErrnoException).code ?? "",
+                )
+              )
+                throw error;
+            });
+        }
+      },
+      undefined,
+      null,
+    );
+  }
+
   async capture(
     candidate: Candidate,
     project: string,
@@ -995,15 +1081,52 @@ export class SkillStore {
     );
   }
 
-  async maintain(project: string): Promise<{
+  async maintain(project: string) {
+    return this.cleanup(project);
+  }
+
+  async purgeGenerated(
+    project: string,
+    scope: ScopeCatalog["scope"],
+    reviewedPlan?: string,
+  ) {
+    return this.cleanup(project, { scope, reviewedPlan });
+  }
+
+  private async assertNoCustomSkillFiles(folder: string): Promise<void> {
+    await noSymlinks(folder);
+    const entries = await fs
+      .readdir(folder, { withFileTypes: true })
+      .catch((error) => {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+        throw error;
+      });
+    if (
+      entries.some(
+        (entry) =>
+          !entry.isFile() ||
+          !["SKILL.md", "candidate.json"].includes(entry.name),
+      )
+    )
+      throw new Error(
+        "Skill directory contains unmanaged files; preserving it.",
+      );
+  }
+
+  private async cleanup(
+    project: string,
+    purge?: { scope: ScopeCatalog["scope"]; reviewedPlan?: string },
+  ): Promise<{
     deleted: string[];
     demoted: string[];
     archived: string[];
     protected: { id: string; reason: string }[];
+    planId?: string;
   }> {
     const now = this.now();
     const existing = await this.load(project);
     if (
+      !purge &&
       !existing.some(
         (entry) =>
           entry.needsUpgrade ||
@@ -1013,108 +1136,156 @@ export class SkillStore {
       )
     )
       return { deleted: [], demoted: [], archived: [], protected: [] };
+    const planCleanup = async (scopes: ScopeCatalog[]) => {
+      const deleted: string[] = [],
+        demoted: string[] = [],
+        archived: string[] = [];
+      const protectedFiles: { id: string; reason: string }[] = [];
+      const files: {
+        path: string;
+        before: string | null;
+        after: string | null;
+        mode: number;
+      }[] = [];
+      const folders: string[] = [];
+      const scopeBefore =
+        purge && scopes.find((entry) => entry.scope === purge.scope);
+      const beforeCatalog = scopeBefore && JSON.stringify(scopeBefore.catalog);
+      for (const entry of scopes) {
+        if (purge && entry.scope !== purge.scope) continue;
+        const keep: Skill[] = [];
+        for (const skill of entry.catalog.skills) {
+          if (purge && skill.adoption) {
+            keep.push(skill);
+            protectedFiles.push({
+              id: skill.id,
+              reason: "Explicitly adopted skill; preserving it.",
+            });
+            continue;
+          }
+          const remove = purge !== undefined || expired(skill, now);
+          const next = purge ? null : inactivityTransition(skill, now);
+          if (!remove && !next) {
+            keep.push(skill);
+            continue;
+          }
+          try {
+            if (purge)
+              await this.assertNoCustomSkillFiles(
+                path.dirname(this.candidatePath(skill, project)),
+              );
+            const published = await this.checkProjection(skill, project);
+            if (!learningOf(skill).everActivated && published !== null)
+              throw new Error(
+                "A published or external SKILL.md exists; preserving it.",
+              );
+            const candidate = await this.checkCandidateProjection(
+              skill,
+              project,
+            );
+            const updated = next ?? skill;
+            const changes = [
+              {
+                path: this.skillPath(skill, project),
+                before: published,
+                after: remove ? null : publishedContent(updated),
+              },
+              {
+                path: this.candidatePath(skill, project),
+                before: candidate,
+                after: remove ? null : renderCandidate(updated),
+              },
+            ];
+            // Finish all protection checks before changing metadata or any projection.
+            const planned = await Promise.all(
+              changes
+                .filter((file) => file.before !== file.after)
+                .map(async (file) => ({
+                  ...file,
+                  mode:
+                    file.before === null
+                      ? 0o600
+                      : (await fs.stat(file.path)).mode & 0o777,
+                })),
+            );
+            files.push(...planned);
+            if (remove) {
+              deleted.push(skill.id);
+              folders.push(path.dirname(this.candidatePath(skill, project)));
+            } else {
+              keep.push(updated);
+              if (
+                updated.events.some(
+                  (event) =>
+                    event.kind === "demote" &&
+                    !skill.events.some(
+                      (old) => old.kind === event.kind && old.at === event.at,
+                    ),
+                )
+              )
+                demoted.push(skill.id);
+              if (updated.status === "archived" && skill.status !== "archived")
+                archived.push(skill.id);
+            }
+          } catch (error) {
+            keep.push(skill);
+            protectedFiles.push({
+              id: skill.id,
+              reason: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+        entry.catalog.skills = keep;
+      }
+      const planId =
+        purge &&
+        createHash("sha256")
+          .update(
+            JSON.stringify([
+              this.scopeRoot(project, purge.scope),
+              beforeCatalog,
+              deleted,
+              protectedFiles,
+              files,
+            ]),
+          )
+          .digest("hex");
+      if (purge?.reviewedPlan !== undefined && purge.reviewedPlan !== planId)
+        throw new Error("Skill purge plan changed; run the preview again.");
+      return {
+        deleted,
+        demoted,
+        archived,
+        protected: protectedFiles,
+        files,
+        folders,
+        planId,
+      };
+    };
+    const summarize = ({
+      deleted,
+      demoted,
+      archived,
+      protected: protectedFiles,
+      planId,
+    }: Awaited<ReturnType<typeof planCleanup>>) => ({
+      deleted,
+      demoted,
+      archived,
+      protected: protectedFiles,
+      ...(planId ? { planId } : {}),
+    });
+    if (purge && purge.reviewedPlan === undefined)
+      return summarize(await planCleanup(existing));
     const result = await this.mutate(
       project,
-      async (scopes) => {
-        const deleted: string[] = [],
-          demoted: string[] = [],
-          archived: string[] = [];
-        const protectedFiles: { id: string; reason: string }[] = [];
-        const files: {
-          path: string;
-          before: string | null;
-          after: string | null;
-          mode: number;
-        }[] = [];
-        const folders: string[] = [];
-        for (const entry of scopes) {
-          const keep: Skill[] = [];
-          for (const skill of entry.catalog.skills) {
-            const remove = expired(skill, now);
-            const next = inactivityTransition(skill, now);
-            if (!remove && !next) {
-              keep.push(skill);
-              continue;
-            }
-            try {
-              const published = await this.checkProjection(skill, project);
-              if (!learningOf(skill).everActivated && published !== null)
-                throw new Error(
-                  "A published or external SKILL.md exists; preserving it.",
-                );
-              const candidate = await this.checkCandidateProjection(
-                skill,
-                project,
-              );
-              const updated = next ?? skill;
-              const changes = [
-                {
-                  path: this.skillPath(skill, project),
-                  before: published,
-                  after: remove ? null : publishedContent(updated),
-                },
-                {
-                  path: this.candidatePath(skill, project),
-                  before: candidate,
-                  after: remove ? null : renderCandidate(updated),
-                },
-              ];
-              // Finish all protection checks before changing metadata or any projection.
-              const planned = await Promise.all(
-                changes
-                  .filter((file) => file.before !== file.after)
-                  .map(async (file) => ({
-                    ...file,
-                    mode:
-                      file.before === null
-                        ? 0o600
-                        : (await fs.stat(file.path)).mode & 0o777,
-                  })),
-              );
-              files.push(...planned);
-              if (remove) {
-                deleted.push(skill.id);
-                folders.push(path.dirname(this.candidatePath(skill, project)));
-              } else {
-                keep.push(updated);
-                if (
-                  updated.events.some(
-                    (event) =>
-                      event.kind === "demote" &&
-                      !skill.events.some(
-                        (old) => old.kind === event.kind && old.at === event.at,
-                      ),
-                  )
-                )
-                  demoted.push(skill.id);
-                if (
-                  updated.status === "archived" &&
-                  skill.status !== "archived"
-                )
-                  archived.push(skill.id);
-              }
-            } catch (error) {
-              keep.push(skill);
-              protectedFiles.push({
-                id: skill.id,
-                reason: error instanceof Error ? error.message : String(error),
-              });
-            }
-          }
-          entry.catalog.skills = keep;
-        }
-        return {
-          deleted,
-          demoted,
-          archived,
-          protected: protectedFiles,
-          files,
-          folders,
-        };
-      },
+      planCleanup,
       async (plan) => {
         const applied: typeof plan.files = [];
         try {
+          if (purge)
+            for (const folder of plan.folders)
+              await this.assertNoCustomSkillFiles(folder);
           for (const file of plan.files) {
             if ((await readText(file.path)) !== file.before)
               throw new Error(
@@ -1139,6 +1310,7 @@ export class SkillStore {
           throw error;
         }
       },
+      purge?.scope,
     );
     for (const folder of result.folders) {
       try {
@@ -1152,12 +1324,7 @@ export class SkillStore {
           throw error;
       }
     }
-    return {
-      deleted: result.deleted,
-      demoted: result.demoted,
-      archived: result.archived,
-      protected: result.protected,
-    };
+    return summarize(result);
   }
 
   async retire(
